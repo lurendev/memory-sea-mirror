@@ -167,6 +167,13 @@
   #filetip .x:hover{background:rgba(255,217,160,.16)}
   #legend{position:absolute;right:16px;bottom:13px;display:flex;gap:12px;font-size:10px;color:var(--dim);pointer-events:none}
   #legend i{display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:5px}
+  #timebar{position:absolute;left:50%;bottom:34px;transform:translateX(-50%);z-index:36;display:none;align-items:center;gap:6px;padding:6px 10px;border-radius:9px;border:1px solid var(--line2);background:rgba(9,11,18,.88);backdrop-filter:blur(6px);font-size:11px;color:var(--dim);white-space:nowrap;max-width:calc(100% - 28px);overflow-x:auto}
+  #timebar.on{display:flex}
+  #timebar::-webkit-scrollbar{display:none}
+  #timebar .tb-btn{flex:0 0 auto;padding:4px 9px;border:1px solid var(--line2);border-radius:6px;background:transparent;color:var(--muted);font:inherit;cursor:pointer;transition:.14s}
+  #timebar .tb-btn:hover{color:var(--text);border-color:rgba(255,210,120,.5)}
+  #timebar .tb-btn.on{color:#0a0d14;background:#ffe2a0;border-color:#ffe2a0;font-weight:600}
+  #timebar .tb-val{flex:0 0 auto;color:var(--text);font-variant-numeric:tabular-nums;padding-left:2px}
   #listview{position:absolute;inset:0;overflow-y:auto;padding:20px 22px;background:rgba(5,6,10,.55);display:none}
   #listview.on{display:block}
   #docview{position:absolute;inset:0;overflow-y:auto;padding:32px 22px 56px;background:rgba(5,6,10,.78);display:none}
@@ -357,6 +364,8 @@
     aside#left.open{transform:none}
     #right.open{top:48px;width:min(92vw,340px);padding-bottom:calc(14px + env(safe-area-inset-bottom))}
     #legend, #hint{display:none}
+    #timebar{padding:5px 8px;gap:4px}
+    #timebar .tb-btn{padding:4px 7px}
     .lv-grid{grid-template-columns:1fr}
     #listview{padding:14px}
     #docview{padding:18px 14px 44px}
@@ -371,7 +380,7 @@
 <div id="app">
   <header>
     <button class="menu-btn" id="menu" aria-label="打开面板">☰ 面板</button>
-    <div class="brand"><b>记忆海-镜子</b><span>MEMORY SEA · MIRROR · v2.5.0</span></div>
+    <div class="brand"><b>记忆海-镜子</b><span>MEMORY SEA · MIRROR · v2.6.0</span></div>
     <button class="pane-btn" id="toggle-left" type="button" title="收起左侧栏" aria-label="收起左侧栏">◀</button>
     <div class="stats" id="stats"></div>
     <button class="preset" id="roam" title="随机漫游：镜头缓慢漂移，随机点亮久未连接的节点并平滑移到画面中央；再次点击停止">漫游</button>
@@ -467,6 +476,16 @@
       <span><i style="background:#32CD32"></i>未来锚点</span>
       <span><i style="background:#c084fc"></i>梦境</span>
     </div>
+    <div id="timebar" role="group" aria-label="时间筛选">
+      <span>时间</span>
+      <button class="tb-btn" type="button" data-days="1">一日</button>
+      <button class="tb-btn" type="button" data-days="3">三日</button>
+      <button class="tb-btn" type="button" data-days="7">七日</button>
+      <button class="tb-btn" type="button" data-days="15">半月</button>
+      <button class="tb-btn on" type="button" data-days="30">一个月</button>
+      <button class="tb-btn" type="button" data-days="0">全部</button>
+      <span class="tb-val" id="time-count"></span>
+    </div>
   </main>
 
   <aside id="right">
@@ -529,7 +548,7 @@
 
     <blockquote class="about-quote">“只要你还能因为一个绝妙的想法而感到战栗，你的宇宙就依然在运转。”</blockquote>
 
-    <div class="about-foot"><b>Memory Sea - Mirror v2.5.0</b><span>独立开发</span></div>
+    <div class="about-foot"><b>Memory Sea - Mirror v2.6.0</b><span>独立开发</span></div>
   </div>
 </div>
 <div id="logout-mask" role="dialog" aria-modal="true" aria-labelledby="logout-title">
@@ -551,7 +570,7 @@
   var TEMPLATE = {
     title: '记忆海-镜子',
     subtitle: 'MEMORY SEA · MIRROR',
-    version: 'v2.5.0',
+    version: 'v2.6.0',
     hubTitle: '观测点',
     hubDesc: '整张图的中心，也是「正在观看的那一点」。它不归属任何一层；转动视角时它会轻微偏移，中心跟着观察者走。',
     exportName: 'memory-nebula',
@@ -1108,7 +1127,8 @@
     allLabels: false,
     showRelates: true,
     autoRotate: true,
-    prune: true
+    prune: true,
+    timeDays: 30
   };
   var hidden = state.hidden;
 
@@ -1313,9 +1333,9 @@
     settleFrames++;
     var n = nodes.length;
     var i, j, a, b, dx, dy, dz, d2, d, f;
-    var big = n > 400;
+    var big = n > 1500;
     energy = 0;
-    // 节点过多时跳过两两斥力：上千个节点挤在同一轨道，斥力会把整张图炸飞到屏幕外
+    // 只有节点极多（1500+）时才跳过两两斥力，避免 O(n²) 卡顿；常规几百节点保留斥力，否则会收缩成一团
     if (!big) {
       for (i = 0; i < n; i++) {
         a = nodes[i];
@@ -1332,7 +1352,7 @@
         }
       }
     }
-    var springK = big ? 0.0008 : 0.014;
+    var springK = big ? 0.0008 : 0.008;
     for (i = 0; i < edges.length; i++) {
       a = edges[i].a; b = edges[i].b;
       dx = b.x - a.x; dy = b.y - a.y; dz = b.z - a.z;
@@ -1359,7 +1379,7 @@
   // 打开页面/切换视图时先静默跑若干轮物理，让布局接近稳定后再绘制，避免边线乱飞
   function warmLayout() {
     if (state.view !== 'nebula') return;
-    var steps = nodes.length > 400 ? 40 : 100;
+    var steps = nodes.length > 1500 ? 40 : 100;
     for (var w = 0; w < steps; w++) physics();
     for (var q = 0; q < nodes.length; q++) {
       nodes[q].vx = 0; nodes[q].vy = 0; nodes[q].vz = 0;
@@ -1582,6 +1602,10 @@
 
   function visible(n) {
     if (hidden[n.cat]) return false;
+    // 时间筛选只在星云视图生效；分组与观测点保留，维持结构
+    if (state.timeDays > 0 && state.view === 'nebula' && !n.isGroup && n.cat !== 'hub') {
+      return (Date.now() - (n.la || 0)) <= state.timeDays * 86400000;
+    }
     return true;
   }
   function neighborSet(n) {
@@ -1595,6 +1619,21 @@
   }
 
   var DAY_MS = 24 * 60 * 60 * 1000;
+
+  // ---------- 时间筛选（仅星云视图） ----------
+  var timeBarEl = document.getElementById('timebar');
+
+  function syncTimeBar() {
+    if (!timeBarEl) return;
+    timeBarEl.classList.toggle('on', state.view === 'nebula');
+    Array.prototype.forEach.call(timeBarEl.querySelectorAll('[data-days]'), function (b) {
+      b.classList.toggle('on', Number(b.getAttribute('data-days')) === state.timeDays);
+    });
+    var cnt = 0;
+    for (var i = 0; i < nodes.length; i++) if (visible(nodes[i])) cnt++;
+    var el = document.getElementById('time-count');
+    if (el) el.textContent = cnt + ' 个节点';
+  }
 
   // 突触修剪：超过 forgetStartDays 天未打开的节点开始衰减，到 forgetHideDays 天完全隐藏
   function pruneStrength(n, nowMs) {
@@ -3109,6 +3148,12 @@
   document.getElementById('reset').addEventListener('click', function () {
     cam.yaw = -0.62; cam.pitch = 0.2; cam.zoom = 1; cam.px = 0; cam.py = 0;
   });
+  timeBarEl.addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('[data-days]') : null;
+    if (!b || !timeBarEl.contains(b)) return;
+    state.timeDays = Number(b.getAttribute('data-days')) || 0;
+    syncTimeBar();
+  });
 
   // 视图
   function setView(v) {
@@ -3150,6 +3195,7 @@
       }
       settleFrames = 0;
     }
+    syncTimeBar();
   }
   Array.prototype.forEach.call(document.querySelectorAll('.view-btn[data-view]'), function (b) {
     b.addEventListener('click', function () { setView(b.getAttribute('data-view')); });
@@ -3484,6 +3530,7 @@
     select(null, false);
     relayout();
     updateStats();
+    syncTimeBar();
     if (input.value.trim()) runSearch();
     else { state.search = null; results.innerHTML = ''; renderList(); }
   }
@@ -4416,6 +4463,7 @@
   nodes.forEach(function (n) { n.x = n.tx; n.y = n.ty; n.z = n.tz; });
   window.__NNAO__ = { nodes: nodes, edges: edges, state: state, cats: CATS, hub: hub, byTitle: byTitle, search: search, setView: setView, select: select, renderDetail: renderDetail, addNodeFromForm: addNodeFromForm, updateNodeFromForm: updateNodeFromForm, deleteNode: deleteNode, openModal: openModal, snapshot: snapshot, loadFromServer: loadFromServer, canFetch: canFetch, startLink: startLink, commitLink: commitLink, removeRelate: removeRelate, hasRelate: hasRelate, addLayer: addLayer, deleteLayer: deleteLayer, buildFull: buildFull, getPreset: function () { return preset; } };
   loadFromServer();
+  syncTimeBar();
   frame();
 })();
 </script>

@@ -251,9 +251,28 @@ Hidden nodes are still reachable via search, List and Reader views; opening one 
 
 ## Deployment
 
-The flow is "build locally with Docker → push to Aliyun ACR → let Sealos pull and run". Full steps (image build and push, Sealos app and env vars, PVC mount, verification, version updates, data backup, local docker run) are in [DEPLOY.md](DEPLOY.md).
+The flow is "`docker build` locally → push to a registry → let Sealos pull and run". The container listens on `8787` and stores data in `/app/data` (a persistent volume is required, otherwise data is lost on restart).
 
-The example uses container port `8787` and data directory `/app/data` (a persistent volume is required). Replace the domain and image address with your own — personal deployment details are not committed to this repository.
+Ready-to-use public images (only `index.html` + `server.js`, no personal data):
+
+```text
+# Mainland China nodes: Aliyun ACR
+registry.cn-hangzhou.aliyuncs.com/jiyihai_jingzi_riji/memory_sea_mirror_public:2.6
+
+# Overseas nodes (e.g. Sealos Singapore): Docker Hub
+lurendev/memory_sea_mirror_public:2.6
+```
+
+> Pick the registry by node location: Aliyun ACR for mainland nodes, Docker Hub for overseas nodes — pulling the mainland registries from Singapore and other overseas regions times out.
+
+When creating the Sealos app, also expose port `8787` with public access, set `SITE_USER` / `SITE_PASS` (access password) and `LLM_API_KEY` (AI diary fission), and mount a `1Gi` volume at `/app/data`. The step-by-step Chinese walkthrough is 《小白半小时零代码四步部署：「记忆海-镜子」打造你的专属 3D 日记网站》 in the repository root.
+
+Local test build:
+
+```bash
+docker build -t memory_sea_mirror:2.6 .
+docker run -p 8787:8787 -e SITE_PASS=your-password -v ${PWD}/data:/app/data memory_sea_mirror:2.6
+```
 
 ## Minimal implementation
 
@@ -264,6 +283,13 @@ The example uses container port `8787` and data directory `/app/data` (a persist
 ## Changelog
 
 The full per-version history is in the Chinese [README.md](README.md#更新记录). Recent highlights:
+
+### v2.6.0 · 2026-12-02 (image tag `2.6`)
+
+- New time filter in the nebula view: 1 / 3 / 7 / 15 / 30 days or all, defaulting to the last 30 days. Group nodes and the hub stay visible, and other views are unaffected.
+- The filter bar shows the number of currently visible nodes and refreshes on every switch.
+- Fixed the nebula collapsing into a dense ball once a graph exceeded 400 nodes: the physics step skipped all node repulsion above that count, leaving only spring forces. The threshold is now 1500, with softer springs and more warm-up steps, so a few hundred nodes still spread into separated clusters.
+- Slimmer image: the Dockerfile now copies only `index.html` and `server.js`, so `data`, sample assets and the demo site no longer ship in the image.
 
 ### v2.4.0 · 2026-11-07 (image tag `2.4`)
 

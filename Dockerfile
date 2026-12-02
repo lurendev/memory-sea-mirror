@@ -12,8 +12,8 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm install --production
 
-# 复制源码（.env、data 等敏感/临时文件已被 .dockerignore 排除）
-COPY . .
+# 只复制运行所需文件：不带 data、素材、demo-site 等数据/示例内容
+COPY index.html server.js ./
 
 # 默认数据目录；Sealos 挂载持久卷后该目录会被卷覆盖
 RUN mkdir -p /app/data
